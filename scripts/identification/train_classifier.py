@@ -1762,7 +1762,7 @@ VAL_PRED_COLUMNS = [
     "model_name",
     "detection",
     "image",
-    "video",
+    "event",
     "indiv",
     "label",
     "pred_label",
@@ -1775,7 +1775,7 @@ VAL_PRED_COLUMNS = [
 def build_val_pred_df(rows: list[dict]) -> pd.DataFrame:
     """Build the validation-prediction DataFrame.
 
-    Columns: run, model_name, detection, image, video, indiv, label,
+    Columns: run, model_name, detection, image, event, indiv, label,
     pred_label, margin, logits, conf. ``indiv_name`` is kept as an alias
     for ``indiv`` (or ``label`` when ``indiv`` is absent) for compatibility
     with existing analysis scripts.

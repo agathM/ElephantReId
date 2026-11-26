@@ -10,7 +10,6 @@ split_versions: "splits_metadata.csv"
 #DETECTIONS PARAMETERS
 detection:
   videos_dir: "data/raw/indiv_videos"
-  images_dir: "data/raw/"
   fps: 2 #frames per second for detection, can be changed to account for elephant movement
   tracker:  "ByteTrack"  # ByteTrack
   keep_detections_without_id: False #keep detections without indiv match from the frame_database
@@ -21,13 +20,13 @@ detection:
 #DETECTIONS FILTERING
 filter:
   head_detect:
-    conf: 0.1
+    conf: 0.09
     min_area: 10000
     min_ratio: null
     max_ratio: null
     script: null
   ear_detect:
-    conf: 0.1
+    conf: 0.04
     min_area: 10000
     min_ratio: null
     max_ratio: null
@@ -59,9 +58,6 @@ preprocessing_function: null #"brightness_normalized" #choose function from imag
 
 # Data augmentation
 data_augmentation:
-    fold_size: 10 #number of augmentations if metric learning
-    script: null
-    function: "get_augmentation"
     torch_transformation:
           affine:                 #https://docs.pytorch.org/vision/main/generated/torchvision.transforms.RandomAffine.html
               degrees: 0

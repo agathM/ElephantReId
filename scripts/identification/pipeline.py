@@ -32,11 +32,11 @@ import numpy as np
 import pdb
 
 #DETECTION CHOICES
-DETECT_CHOICES = ['ear_seg'] #'ear_seg','body_detect','ear_detect', 'head_detect'
+DETECT_CHOICES = ['ear_seg','head_detect','ear_detect'] #'ear_seg','body_detect','ear_detect', 'head_detect'
 MODE = ["Day"]
-RERUN_SOME_DETECT = False
-TEST = False
-TRAIN_CLASSIFIER = True
+RERUN_SOME_DETECT = True
+TEST = True
+TRAIN_CLASSIFIER = False
 FINETUNE = False
 ASSYMETRY = False #if True different labels for right and left ear
 
@@ -44,17 +44,25 @@ ASSYMETRY = False #if True different labels for right and left ear
 ARCHITECTURE = "ResNet50" # MiewID | MegaDescriptor | ResNet152 | ResNet50 | None if you choose last and frozen layer in pipeline.yaml
 
 #DEFAULT PARAMETERS FOR CHOICES
+# Per-class detection thresholds; the global `conf` below is only a low
+# pre-filter, so every candidate reaches the class-specific filtering.
+confidence_scores = {
+    "head_detect": 0.09,
+    "left_ear_detect": 0.04,
+    "right_ear_detect": 0.07,
+}
 REPO_ROOT = Path.cwd()
 DETECT_PARAMS = {}
 for choice in DETECT_CHOICES:
-    if choice in ['ear_detect','head_detect']:
-        DETECT_PARAMS.setdefault("head_ears_detect_09_08",{"conf":0.1,
-                                                              'labels_to_keep':[choice]
-                                                              })['labels_to_keep'].append(choice)
-    elif choice =="body_detect":
-        DETECT_PARAMS["MDV6-yolov10-e"] ={"conf":0.1,'labels_to_keep':[choice]}
-    elif choice =="ear_seg":
-        DETECT_PARAMS["seg_ears_lr_v2"] = {"conf":0.1,'labels_to_keep':[choice]}
+    if choice in ['ear_detect', 'head_detect']:
+        params = DETECT_PARAMS.setdefault(
+            "head_ears_detect_09_08", {"conf": 0.04, "labels_to_keep": []}
+        )
+        params["labels_to_keep"].append(choice)
+    elif choice == "body_detect":
+        DETECT_PARAMS["MDV6-yolov10-e"] = {"conf": 0.1, "labels_to_keep": [choice]}
+    elif choice == "ear_seg":
+        DETECT_PARAMS["seg_ears_lr_v2"] = {"conf": 0.1, "labels_to_keep": [choice]}
 
 # Data-augmentation flags: only transformations set to True are applied.
 # The matching parameters are read from
@@ -95,6 +103,7 @@ CROPS_DTYPES = {
     "y1": int,
     "y2": int,
 }
+
 
 def load_config(config_path: Path) -> dict:
     """Load the pipeline configuration file."""
@@ -372,7 +381,7 @@ def main(argv: list[str] | None = None) -> None:
     home_dir = Path(config['home_dir'])
     split_dir = Path(config['home_dir']) / config['split_dir']
     split_versions = config["split_versions"]
-    frame_database = config["frame_database"]
+    frame_database = REPO_ROOT / config["frame_database"]
     dataset_date = config["dataset_date"]
     results_root = home_dir / "results"
 
@@ -397,7 +406,7 @@ def main(argv: list[str] | None = None) -> None:
         ) from error
 
     crops_dir = Path(config["home_dir"]) / config["crops_dir"]
-    video_database_df = pd.read_csv(home_dir / config["video_database"]) #REPO_ROOT = Path.cwd() / "database"
+    video_database_df = pd.read_csv(REPO_ROOT / config["video_database"])
     video_database_df = video_database_df[video_database_df["mode"].isin(MODE)]
     # DETECTIONS
     detection = config["detection"]
@@ -408,6 +417,7 @@ def main(argv: list[str] | None = None) -> None:
     detection['video_database'] = video_database_df
     detection['rerun'] = RERUN_SOME_DETECT
     detection['test'] = TEST
+    detection['confidence_scores'] = confidence_scores
     print("Detections")
     import detect_and_track as detect
     for model in DETECT_PARAMS:
@@ -494,16 +504,24 @@ def main(argv: list[str] | None = None) -> None:
             subset=['event', 'label'],
             keep='last'
         ).reset_index(drop=True)
-        images_df = images_df[images_df.event.isin([i for i in range(10)])]
-        splits_df = splits_df[splits_df.event.isin([i for i in range(10)])]
-        label_to_split = images_df.merge(splits_df, how='inner', on='event').groupby('label').agg(set).to_dict()
-        for label in label_to_split:
-            if label_to_split[label]==set(['val']):
-                images_df = images_df[~images_df.label.isin([label])]
-                
+        # Events can be numeric (day/week) or video names: keep the first 10
+        # whatever their type.
+        test_events = sorted(images_df.event.dropna().unique(), key=str)[:10]
+        images_df = images_df[images_df.event.isin(test_events)]
+        splits_df = splits_df[splits_df.event.isin(test_events)]
 
-    splits_df.to_csv(results_dir / "input_metadata" / f"{split_version}_splits.csv")
-    images_df.to_csv(results_dir / "input_metadata" / f"{split_version}_selected_images.csv")
+        # Drop labels that only ever appear in validation.
+        splits_by_label = (
+            images_df.merge(splits_df[['event', 'split']], how='inner', on='event')
+            .groupby('label')['split']
+            .agg(set)
+        )
+        val_only_labels = splits_by_label[splits_by_label == {'val'}].index
+        images_df = images_df[~images_df.label.isin(val_only_labels)]
+
+
+    splits_df.to_csv(results_dir / "input_metadata" / f"{split_version}_splits.csv", index=False)
+    images_df.to_csv(results_dir / "input_metadata" / f"{split_version}_selected_images.csv", index=False)
 
 
     # ------------------------------------------------------------

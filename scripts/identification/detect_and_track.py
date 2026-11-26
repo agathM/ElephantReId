@@ -35,6 +35,17 @@ BORDER = 1
 
 REPO_ROOT = Path.cwd()
 
+# Per-class detection thresholds, supplied by pipeline.py.
+confidence_scores = {}
+
+
+def conf_threshold(label: str, default: float) -> float:
+    """Return the threshold configured for a detection class."""
+    return confidence_scores.get(
+        label, confidence_scores.get(label.replace(" ", "_"), default)
+    )
+
+
 CSV_COLUMNS = [
     "image",
     "video",
@@ -512,6 +523,9 @@ def process_video_seg(
 
                         label = model.names[cls]
 
+                        if conf < conf_threshold(label, conf_thresh):
+                            continue
+
                         mask = None
 
                         if i < len(masks) and masks[i] is not None:
@@ -742,7 +756,7 @@ def process_video_crop(
                             continue  # if box not link to id ignore
 
                         label = model.names[cls]
-                        if label not in labels:
+                        if label not in labels or conf < conf_threshold(label, conf_thresh):
                             continue
 
                         last_detections.append(
@@ -886,7 +900,8 @@ def process_video_megadetector(
                 ):
 
                     det = results_det["detections"]
-                    keep = det.confidence >= conf_thresh
+                    label = "body_detect"
+                    keep = det.confidence >= conf_threshold(label, conf_thresh)
 
                     if np.any(keep):
 
@@ -926,8 +941,6 @@ def process_video_megadetector(
                                 y1 = int(round(bbox[1]))
                                 x2 = int(round(bbox[2]))
                                 y2 = int(round(bbox[3]))
-
-                                label = "body_detect"
 
                                 last_detections.append(
                                     {
@@ -1028,11 +1041,12 @@ def process_video_megadetector(
 
 def main(metadata:dict):
     global frame_database_df, crops_dir, crops_file_path, identification_threshold, single_indiv_videos, \
-        save_videos_with_detections, tracked_videos_dir, labels,split_dir, rerun
+        save_videos_with_detections, tracked_videos_dir, labels,split_dir, rerun, confidence_scores
+    confidence_scores = metadata.get("confidence_scores") or {}
     home_dir = Path(metadata['home_dir'])
     split_dir = Path(metadata['split_dir'])
     print
-    frame_database = home_dir / metadata['frame_database'] # REPO_ROOT / "database"
+    frame_database = REPO_ROOT / metadata['frame_database']
     frame_database_df = pd.read_csv(frame_database)
     frame_database_df.dropna(subset=["indiv"],inplace=True)
     model_name = metadata['model_name']
