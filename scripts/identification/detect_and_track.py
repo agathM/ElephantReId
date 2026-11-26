@@ -1071,8 +1071,8 @@ def main(metadata:dict):
     conf = metadata["conf"]
     target_fps = metadata["fps"]
     identification_threshold = metadata["identification_threshold"]
-    single_indiv_videos_df = metadata['video_database']
-    single_indiv_videos_df = single_indiv_videos_df[single_indiv_videos_df.several_indivs==False].filter(['indiv','video'])
+    videos_df = metadata['video_database']
+    single_indiv_videos_df = videos_df[videos_df.several_indivs==False].filter(['indiv','video'])
     single_indiv_videos = {row['video']:row['indiv'] for _,row in single_indiv_videos_df.iterrows()}
     model_path = REPO_ROOT / "models" / (model_name + '.pt')
     #MODEL LOD+
@@ -1115,15 +1115,8 @@ def main(metadata:dict):
 
 
     # Load camera/time maps
-    video_to_camera, video_to_time = {}, {}
-    for name, dst in [("video_to_camera.pkl", video_to_camera), ("video_to_time.pkl", video_to_time)]:
-        pkl = home_dir / name
-        if pkl.exists():
-            try:
-                with open(pkl, "rb") as f:
-                    dst.update(pickle.load(f))
-            except Exception as e:
-                print(f"[WARN] {pkl}: {e}")
+    video_to_camera = {row["video"]:row['camera'] for _,row in videos_df.iterrows()}
+    video_to_time = {row["video"]: row['time'] for _, row in videos_df.iterrows()}
 
     def _parse_dt(v):
         if v is None or isinstance(v, datetime):
